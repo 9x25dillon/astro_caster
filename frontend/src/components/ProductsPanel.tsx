@@ -154,7 +154,9 @@ export const ProductsPanel: React.FC = () => {
                   <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
                   <span>
                     I understand this is a reflective reading, not a prediction or advice,
-                    and that my birth data is kept to write it.
+                    and that my birth data and question are kept to write it and shared
+                    with the AI writing services Astra uses (Anthropic, Google) for that
+                    purpose only.
                     {p.ships && " The deck ships to the address I give at checkout."}
                   </span>
                 </label>
