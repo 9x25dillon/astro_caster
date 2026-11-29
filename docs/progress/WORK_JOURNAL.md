@@ -5,6 +5,42 @@ PR bodies; this is the story. Started session 15 at the operator's request._
 
 ---
 
+## Edition O · 2026-11-29: the observatory stops renting itself out
+
+The operator looked at the bill and the user count (a handful of visitors, no
+customer) and decided the honest shape of Astra is not a subscription at all.
+Everything in the observatory is free now. What is sold is an object: a reading
+written for one chart, read by a person before it leaves, and delivered as a
+PDF. There are three of them: a Celtic Cross at $50, a natal chart with a
+spread of the buyer's choosing at $88, and a $300 Grimoire with a printed deck.
+
+The day's real work was to make "free" safe. A free site that can reach a
+paid model is just a bill waiting for a stranger. So the public server now
+refuses to boot if any paid key is present. The paid writers (Opus 5.5 for
+the smaller readings, Fable 5.2 for the Grimoire, then Antigravity's Neon to
+deepen the language) run only on the operator's own machine, one order at a
+time, each under a cap set in dollars. The app's own questions go to the
+local Ollama.
+
+The other half was leaving Hetzner. The script for it was written as nine
+careful steps, and its first real run showed the gap between careful steps
+and a careful sequence. The backup never happened, so every step after it
+ran on assumptions. The site came up on dev defaults, open to the home
+network, and a tunnel that had connected perfectly reported failure on its
+last line. Nothing was lost. The decommission step refused to run, which
+is what it was built for. By close the script refused to start without its
+production settings and refused to move DNS at a site that wasn't
+answering. Hetzner is still serving at close.
+
+A Dependabot fix taught the day's quietest lesson. The obvious override
+built green and silently emptied the offline cache from 35 files to 2, and
+only reading the number caught it.
+
+PRs #292 (Edition O) and #293 (the advisory) are open and waiting for the
+operator's merge.
+
+---
+
 ## Session 42, the review · 2026-09-16 — what a grand day of progress cost, and what it taught
 
 Written at the operator's request at close, with both of us in the frame.
