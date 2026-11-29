@@ -88,3 +88,7 @@ certs/
 
 # VibeCoder's deployed web build, mounted into the frontend container.
 /vibecoder-web/
+
+# Operator-only env files in ops/ (fulfil keys, origin credentials)
+ops/*.env
+!ops/*.env.example
