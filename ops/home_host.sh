@@ -140,6 +140,11 @@ restore() {
 up() {
   say "Building and starting the stack"
   cd "$REPO"
+  # Without the production .env, compose falls back to dev defaults: the site
+  # publishes on 0.0.0.0:5173 (your whole LAN), Moshier instead of Swiss, no
+  # Stripe. Refuse rather than start that.
+  grep -qE "^WEB_PORT=127\.0\.0\.1:$HTTP_PORT$" "$REPO/.env" 2>/dev/null \
+    || die "no production .env — run: ops/home_host.sh backup && ops/home_host.sh env"
   docker compose up -d --build
   local h
   for _ in $(seq 1 40); do
@@ -184,15 +189,22 @@ tunnel() {
   sudo systemctl restart cloudflared
   sleep 4
   cloudflared tunnel info "$TUNNEL" | grep -qiE 'CONNECTOR|connections' && ok "tunnel $id connected" || die "tunnel not connected — journalctl -u cloudflared"
+  mkdir -p "$BK" && chmod 700 "$BK"
   echo "$id" > "$BK/tunnel-id"
 }
 
 cutover() {
   say "DNS cutover: ${HOSTS[*]} → tunnel"
-  [ -f "$BK/tunnel-id" ] || die "run tunnel first"
   [ -f "$CF_TOKEN_FILE" ] || die "no Cloudflare API token at $CF_TOKEN_FILE"
   local id cf target
-  id="$(cat "$BK/tunnel-id")"; target="$id.cfargotunnel.com"
+  # The tunnel itself is the source of truth; the file is only a cache of it.
+  id="$(cat "$BK/tunnel-id" 2>/dev/null || cloudflared tunnel list -o json 2>/dev/null \
+    | python3 -c "import json,sys;print(next((t['id'] for t in json.load(sys.stdin) if t['name']=='$TUNNEL'),''))")"
+  [ -n "$id" ] || die "run tunnel first"
+  target="$id.cfargotunnel.com"
+  # Moving DNS at a site that isn't answering takes every hostname down.
+  curl -fsS -H 'Host: app.astra-arcana.com' "http://127.0.0.1:$HTTP_PORT/api/health" 2>/dev/null \
+    | grep -q '"open_access":true' || die "the local site isn't answering on 127.0.0.1:$HTTP_PORT — run up first"
   cf="$(tr -d ' \t\n\r' < "$CF_TOKEN_FILE")"
   for h in "${HOSTS[@]}"; do
     CF="$cf" H="$h" T="$target" Z="$CF_ZONE" python3 - <<'PY'
