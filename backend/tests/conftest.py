@@ -16,6 +16,10 @@ os.environ.setdefault("AAE_ENV", "test")
 # same fix as playwright.config.ts's webServer.env.)
 os.environ["AAE_PERSONAL_MODE"] = ""
 os.environ["AAE_TRUST_MODE"] = ""
+# Edition O and the local report writer are opt-in per test (monkeypatch):
+# left on, every report test would open a socket to the dev box's Ollama.
+os.environ["AAE_OPEN_ACCESS"] = ""
+os.environ["AAE_LOCAL_REPORTS"] = ""
 
 # Neutralize every paid provider key for the whole session — same mechanism,
 # same reason: keep a LOCAL run identical to CI, which has no operator .env.
@@ -62,3 +66,8 @@ os.environ.setdefault(
     "AAE_RECEIPTS_DB",
     os.path.join(tempfile.mkdtemp(prefix="aae-test-receipts-"), "receipts.db"),
 )
+
+# Same isolation for Edition O's order book and its PDFs.
+_ORDERS_TMP = tempfile.mkdtemp(prefix="aae-test-orders-")
+os.environ.setdefault("AAE_ORDERS_DB", os.path.join(_ORDERS_TMP, "orders.db"))
+os.environ.setdefault("AAE_ORDERS_DIR", os.path.join(_ORDERS_TMP, "pdf"))

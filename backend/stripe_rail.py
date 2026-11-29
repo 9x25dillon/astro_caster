@@ -181,6 +181,44 @@ async def create_report_checkout_session(seed: str, success_url: str,
     return await _post_session(form)
 
 
+def _ship_countries() -> list:
+    raw = os.environ.get("AAE_SHIP_COUNTRIES", "").strip() or "US,CA"
+    return [c.strip().upper() for c in raw.split(",") if re.fullmatch(r"[A-Za-z]{2}", c.strip())]
+
+
+async def create_order_checkout_session(*, order_id: str, sku: str, name: str,
+                                        price_cents: int, ships: bool,
+                                        success_url: str, cancel_url: str) -> dict:
+    """Edition O — a one-time Checkout Session for one PDF product order.
+
+    `client_reference_id` carries the order id; the webhook checks it, the
+    amount and the payment status before marking anything paid. Nothing about
+    the reading (birth data, question) rides to Stripe: it stays in orders.db.
+    Stripe collects the buyer's email, and — for a product that ships — their
+    postal address, on its own page. Returns {id, url}."""
+    form = {
+        "mode": "payment",
+        "success_url": success_url,
+        "cancel_url": cancel_url,
+        "client_reference_id": order_id,
+        "metadata[kind]": "order",
+        "metadata[sku]": sku,
+        "line_items[0][quantity]": "1",
+        "line_items[0][price_data][currency]": "usd",
+        "line_items[0][price_data][product_data][name]": f"Astra — {name}",
+        "line_items[0][price_data][unit_amount]": str(int(price_cents)),
+        "payment_intent_data[metadata][order_id]": order_id,
+        "custom_text[submit][message]": (
+            "Your reading is written for you and reviewed by hand before it is "
+            "sent. It arrives at this email address as a download link."),
+    }
+    if ships:
+        for i, c in enumerate(_ship_countries()):
+            form[f"shipping_address_collection[allowed_countries][{i}]"] = c
+        form["phone_number_collection[enabled]"] = "true"   # couriers ask
+    return await _post_session(form)
+
+
 # Stripe object ids are `<prefix>_<base62/underscore>`. Allowlisting the shape
 # before an id reaches a request URL path guards py/partial-ssrf: the id cannot
 # contain '/', '.', '#' or '?', so it cannot alter the path, host, or scheme.

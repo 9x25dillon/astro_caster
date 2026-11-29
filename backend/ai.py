@@ -74,13 +74,14 @@ _KGIRL_MAX_PROMPT_CHARS = int(os.environ.get("KGIRL_MAX_PROMPT_CHARS", "4000"))
 
 # --- Ollama (local, OpenAI-compatible) ------------------------------------- #
 _OLLAMA_URL = os.environ.get("AAE_OLLAMA_URL", "http://localhost:11434").rstrip("/")
-_OLLAMA_MODEL = os.environ.get("AAE_OLLAMA_MODEL", "qwen2.5:3b")
+_OLLAMA_MODEL = os.environ.get("AAE_OLLAMA_MODEL", "").strip() or "qwen2.5:3b"
 # NOTE: this previously defaulted to
 # kwangsuklee/Qwen3.5-9B-Claude-4.6-Opus-Reasoning-Distilled-GGUF:latest, which
 # ollama <= 0.12.11 cannot load ("unknown model architecture: 'qwen35'"), so
 # every deep reading on the ollama path failed and fell back to the offline
 # compiler. Point this back at the Qwen3.5 distill once ollama is upgraded.
-_OLLAMA_MODEL_DEEP = os.environ.get("AAE_OLLAMA_MODEL_DEEP", "qwen2.5:3b")
+# `or`: compose passes this SET-BUT-EMPTY, and "" as a model name 404s.
+_OLLAMA_MODEL_DEEP = os.environ.get("AAE_OLLAMA_MODEL_DEEP", "").strip() or "qwen2.5:3b"
 
 # --- Cloud (OpenRouter / OpenAI / Nous) ------------------------------------ #
 _BASE_URL = os.environ.get("AAE_AI_BASE_URL", "https://openrouter.ai/api").rstrip("/").removesuffix("/v1")

@@ -115,6 +115,45 @@ def personal_mode() -> bool:
     return os.environ.get("AAE_PERSONAL_MODE", "").strip().lower() in _TRUTHY
 
 
+def open_access() -> bool:
+    """Edition O — the public observatory with every feature unlocked.
+
+    Every request is served at oracle tier with no token and no purchase gate,
+    but — unlike Edition P — rate limits, telemetry and every production boot
+    check stay on, and nobody becomes the operator. What is sold instead is a
+    handful of one-time PDF products (product_catalog), fulfilled off-server.
+
+    The price of unlocking everything for strangers is that nothing they do may
+    cost money, so assert_safe_boot refuses an open-access boot while any paid
+    model key is reachable by this process (`_PAID_KEYS`). AI features then run
+    on the local model (ollama / kgirl) and nothing else.
+    """
+    return os.environ.get("AAE_OPEN_ACCESS", "").strip().lower() in _TRUTHY
+
+
+# Every env var that lets this process spend money on a model, a voice or an
+# image. The Anthropic SDK reads ANTHROPIC_API_KEY on its own when a client is
+# built without a key, so the bare names are here too — absence must be total,
+# not merely absent from the names this codebase happens to read.
+_PAID_KEYS = (
+    "AAE_AI_API_KEY", "AAE_ANTHROPIC_API_KEY", "AAE_OPENAI_API_KEY",
+    "ELEVENLABS_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
+    "OPENAI_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY",
+)
+
+
+def paid_keys_present() -> list[str]:
+    """Names of paid-provider keys set (non-empty) in this process's env."""
+    return [k for k in _PAID_KEYS if os.environ.get(k, "").strip()]
+
+
+def purchase_exempt(token: Optional[str]) -> bool:
+    """Whether in-app purchase gates (the deluxe report claim) are waived for
+    this request: the operator always, and everyone under open access. Unlike
+    is_operator this grants NO admin surface."""
+    return is_operator(token) or open_access()
+
+
 # Env vars whose mere presence marks this deployment as public-facing. The
 # personal-mode interlock refuses to boot when any is set: Edition P must be
 # unreachable by paying strangers by construction, not by discipline.
@@ -180,6 +219,16 @@ def assert_safe_boot() -> None:
                 "personal one."
             )
         return  # a clean personal boot needs no further production checks
+    if open_access():
+        present = paid_keys_present()
+        if present:
+            raise RuntimeError(
+                "Refusing to boot: AAE_OPEN_ACCESS is on (every feature free to "
+                "the public) but paid model keys are reachable: "
+                + ", ".join(present) + ". Anyone could spend them. Remove them "
+                "from this process's environment — paid models run only in the "
+                "operator's ops/fulfil.py, never in the public server."
+            )
     if not is_production():
         return
     if trust_mode_enabled():
@@ -467,7 +516,8 @@ def is_operator(token: Optional[str]) -> bool:
 def entitlement_status(token: Optional[str]) -> dict:
     # Edition P — the whole instance is the operator's; everything unlocked.
     # Dev bypass — oracle tier, never expires.
-    if personal_mode() or check_dev_token(token):
+    # Edition O — every visitor is served everything (no admin, see open_access).
+    if personal_mode() or check_dev_token(token) or open_access():
         return {
             "supporter": True,
             "tier": "oracle",
