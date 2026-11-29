@@ -935,9 +935,10 @@ async def stripe_webhook(request: Request):
     obj = (event.get("data") or {}).get("object") or {}
     if etype == "checkout.session.completed" and \
             (obj.get("metadata") or {}).get("kind") == "order":
-        paid = ORD.mark_paid(str(obj.get("client_reference_id") or ""), obj)
+        order_id = str(obj.get("client_reference_id") or "")
+        paid = ORD.mark_paid(order_id, obj)
         if paid:
-            _log.info("order paid: %s", str(obj.get("client_reference_id"))[:24])
+            _log.info("order paid: %s", order_id)
         return {"received": True, "handled": paid, "action": "order_paid"}
     if etype == "charge.refunded":
         ORD.mark_refunded(str(obj.get("payment_intent") or ""))
