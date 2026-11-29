@@ -15,14 +15,14 @@ services:
       AAE_ENV: ${AAE_ENV:-development}
       AAE_SECRET: ${AAE_SECRET:-}
       # AI provider routing (all optional — offline reflection is the fallback).
-      AAE_AI_PROVIDER: ${AAE_AI_PROVIDER:-auto}
+      AAE_AI_PROVIDER: ${AAE_AI_PROVIDER:-ollama}
       # Ollama: OLLAMA_HOST from .env → the URL the backend reads. From inside a
       # container "localhost" is the container, so default to the host gateway.
       AAE_OLLAMA_URL: ${OLLAMA_HOST:-http://host.docker.internal:11434}
       AAE_OLLAMA_MODEL: ${AAE_OLLAMA_MODEL:-qwen2.5:3b}
       AAE_OLLAMA_MODEL_DEEP: ${AAE_OLLAMA_MODEL_DEEP:-}
       # Cloud (OpenAI-compatible gateway).
-      AAE_AI_API_KEY: ${AAE_AI_API_KEY:-}
+      AAE_AI_API_KEY: ""   # Edition O: pinned empty, see AAE_OPEN_ACCESS below
       AAE_AI_BASE_URL: ${AAE_AI_BASE_URL:-}
       AAE_AI_MODEL: ${AAE_AI_MODEL:-}
       AAE_AI_MODEL_DEEP: ${AAE_AI_MODEL_DEEP:-}
@@ -34,14 +34,14 @@ services:
       # the offline compiler on the server while looking completely healthy —
       # `ai_source: offline` is an honest field, but nothing about the deploy
       # would have told you the key was the reason.
-      AAE_ANTHROPIC_API_KEY: ${AAE_ANTHROPIC_API_KEY:-}
-      AAE_OPENAI_API_KEY: ${AAE_OPENAI_API_KEY:-}
+      AAE_ANTHROPIC_API_KEY: ""   # Edition O: pinned empty, see AAE_OPEN_ACCESS below
+      AAE_OPENAI_API_KEY: ""   # Edition O: pinned empty, see AAE_OPEN_ACCESS below
       # Browser origin allowed to call the API. With the two-origin layout this
       # is the APP host only; the landing page never calls /api.
       AAE_CORS: ${AAE_CORS:-}
       AAE_DEV_TOKEN: ${AAE_DEV_TOKEN:-}
       # Premium voice + ephemeris data files (optional).
-      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      ELEVENLABS_API_KEY: ""   # Edition O: pinned empty, see AAE_OPEN_ACCESS below
       ELEVENLABS_VOICE_ID: ${ELEVENLABS_VOICE_ID:-}
       SE_EPHE_PATH: ${SE_EPHE_PATH:-}
       # Stripe. ALSO missing from this list until 2026-08-11, with the same
@@ -75,6 +75,21 @@ services:
       # internet the paid product for free. Hardcoded rather than defaulted so
       # that a .env copied up from a dev machine cannot enable them.
       AAE_PERSONAL_MODE: ""
+      # Edition O (2026-11-29): the public observatory is free and fully
+      # unlocked, so NOTHING a visitor does may cost money. Every paid model /
+      # voice / image key above is pinned empty for the same reason
+      # AAE_PERSONAL_MODE is: a .env copied in cannot re-arm them, and the
+      # backend refuses to boot under open access if any paid key reaches it
+      # anyway (entitlements.assert_safe_boot). AI runs on the host's Ollama or
+      # kgirl. The paid PDF products are written by ops/fulfil.py on the
+      # operator's machine, with keys that never enter this container.
+      AAE_OPEN_ACCESS: "1"
+      KGIRL_URL: ${KGIRL_URL:-}
+      # One-time PDF product prices (product_catalog; defaults 50 / 88 / 300).
+      AAE_PRODUCT_CELTIC_USD: ${AAE_PRODUCT_CELTIC_USD:-}
+      AAE_PRODUCT_NATAL_USD: ${AAE_PRODUCT_NATAL_USD:-}
+      AAE_PRODUCT_GRIMOIRE_USD: ${AAE_PRODUCT_GRIMOIRE_USD:-}
+      AAE_DOWNLOAD_DAYS: ${AAE_DOWNLOAD_DAYS:-}
       AAE_TRUST_MODE: ""
       # Cost control. Defaults ($100/day) suit a funded deployment, not a fixed
       # prepaid balance — see .env.example before going live.

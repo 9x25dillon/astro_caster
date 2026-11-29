@@ -172,6 +172,69 @@ def _offline_report(sub: Dict, question: str) -> str:
 # --------------------------------------------------------------------------- #
 
 
+# --------------------------------------------------------------------------- #
+# Local writer — Edition O. With no Anthropic key (the public server never has
+# one under open access), the long-form features are written by the host's
+# Ollama instead of dropping straight to the deterministic edition. Gated so a
+# test run or a dev box without the flag keeps the old offline behaviour and
+# never opens a socket to whatever happens to listen on :11434.
+# --------------------------------------------------------------------------- #
+
+def _local_enabled() -> bool:
+    import entitlements as ENT
+    flag = os.environ.get("AAE_LOCAL_REPORTS", "").strip().lower()
+    return flag in ("1", "true", "yes", "on") or ENT.open_access()
+
+
+def _local_model() -> str:
+    # `or`, not a get() default: compose passes these as `${VAR:-}`, i.e. SET
+    # BUT EMPTY, and an empty model name 404s every request.
+    return (os.environ.get("AAE_LOCAL_REPORT_MODEL", "").strip()
+            or os.environ.get("AAE_OLLAMA_MODEL_DEEP", "").strip()
+            or os.environ.get("AAE_OLLAMA_MODEL", "").strip()
+            or "qwen2.5:3b")
+
+
+def _local_max_tokens(requested: Optional[int]) -> int:
+    # A local GPU writes ~30-60 tok/s; the cloud budgets (16k-32k) would run
+    # for many minutes and past the non-streaming client timeout. Cap it.
+    try:
+        cap = int(os.environ.get("AAE_LOCAL_REPORT_MAX_TOKENS", "").strip() or 4096)
+    except ValueError:
+        cap = 4096
+    return min(requested or cap, cap)
+
+
+async def _call_local(system: str, user: str, max_tokens: Optional[int]) -> Optional[Dict[str, str]]:
+    from ai import _OLLAMA_URL, _chat_openai_compat, _strip_reasoning
+    model = _local_model()
+    try:
+        text = await _chat_openai_compat(_OLLAMA_URL, None, system, user, model,
+                                         max_tokens=_local_max_tokens(max_tokens))
+        text = _strip_reasoning(text or "").strip()
+        return {"text": text, "model": f"local:{model}"} if text else None
+    except Exception as exc:
+        _log.warning("local report writer failed: %r", exc)
+        return None
+
+
+async def _call_local_stream(system: str, user: str, max_tokens: Optional[int]):
+    from ai import _OLLAMA_URL, _stream_openai_compat, _strip_reasoning
+    model = _local_model()
+    parts: List[str] = []
+    try:
+        async for delta in _stream_openai_compat(_OLLAMA_URL, None, system, user, model,
+                                                 _local_max_tokens(max_tokens)):
+            if delta:
+                parts.append(delta)
+                yield ("chunk", delta)
+        text = _strip_reasoning("".join(parts)).strip()
+        yield ("done", {"text": text, "model": f"local:{model}"} if text else None)
+    except Exception as exc:
+        _log.warning("local streamed report failed: %r", exc)
+        yield ("done", None)
+
+
 async def _call_fable_stream(
     system: str,
     user: str,
@@ -204,7 +267,11 @@ async def _call_fable_stream(
     to the other; `tests/test_course_stream.py` pins that they agree.
     """
     if not _ANTHROPIC_KEY:
-        yield ("done", None)
+        if _local_enabled():
+            async for ev in _call_local_stream(system, user, max_tokens):
+                yield ev
+        else:
+            yield ("done", None)
         return
     try:
         from anthropic import AsyncAnthropic
@@ -279,7 +346,7 @@ async def _call_fable(
     caller falls back to its deterministic report.
     """
     if not _ANTHROPIC_KEY:
-        return None
+        return await _call_local(system, user, max_tokens) if _local_enabled() else None
     try:
         from anthropic import AsyncAnthropic
 

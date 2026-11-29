@@ -71,7 +71,7 @@ from collections import deque
 from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 import asyncio
 import datetime as dt
@@ -90,6 +90,8 @@ import logsetup as LOG
 import metrics as MET
 import ratelimit as RL
 import receipts as RCPT
+import orders as ORD
+import product_catalog as CATALOG
 import telemetry as TEL
 import tts as T
 from ai import ai_public_status, ai_status, interpret, interpret_arcana, interpret_stream
@@ -324,6 +326,7 @@ async def health():
         "status": "ok",
         "api_version": API_VERSION,
         "personal_mode": ENT.personal_mode(),
+        "open_access": ENT.open_access(),
         # Reports which Swiss data files are actually READABLE, not merely that
         # a directory exists — the old check called a folder containing only
         # asteroids "swiss-files" while every planet came from Moshier. Still a
@@ -777,7 +780,10 @@ async def get_pricing():
     degrades honestly to the free tier instead of showing a dead Buy button."""
     card = STRIPE.stripe_available()
     return {
-        "card_available": card,
+        # Edition O: everything is unlocked; old bundles read this and stop
+        # offering subscriptions (card_available is reported False with it).
+        "open_access": ENT.open_access(),
+        "card_available": card and not ENT.open_access(),
         # The crypto rail was removed (2026-11-05). The field stays, always
         # False, because a service worker can serve an older bundle for a
         # couple of loads after a deploy and that bundle still reads it.
@@ -826,11 +832,17 @@ def _return_url(candidate: Optional[str], default: str) -> str:
     return candidate
 
 
+_EDITION_O_GONE = ("everything in the observatory is free now — the only things for "
+                   "sale are the PDF readings at /api/products")
+
+
 @app.post("/api/checkout")
 async def create_checkout(req: CheckoutRequest, request: Request):
     """Create a Stripe Checkout Session and return its hosted URL. 503 when the
     rail is unconfigured (AAE_STRIPE_SECRET_KEY unset) — the free tier and
     the offline compilers remain available."""
+    if ENT.open_access():
+        raise HTTPException(status_code=410, detail=_EDITION_O_GONE)
     RL.check(request, "free", None)      # session spam costs Stripe calls
     if not STRIPE.stripe_available():
         raise HTTPException(status_code=503, detail="card payments not configured")
@@ -917,6 +929,18 @@ async def stripe_webhook(request: Request):
         raise HTTPException(status_code=400, detail=f"webhook rejected: {exc}")
     if _event_seen(str(event.get("id") or "")):
         return {"received": True, "handled": False, "duplicate": True}
+    # Edition O product orders ride the same endpoint and secret. They are
+    # matched by metadata.kind and never reach the entitlement planner.
+    etype = str(event.get("type") or "")
+    obj = (event.get("data") or {}).get("object") or {}
+    if etype == "checkout.session.completed" and \
+            (obj.get("metadata") or {}).get("kind") == "order":
+        paid = ORD.mark_paid(str(obj.get("client_reference_id") or ""), obj)
+        if paid:
+            _log.info("order paid: %s", str(obj.get("client_reference_id"))[:24])
+        return {"received": True, "handled": paid, "action": "order_paid"}
+    if etype == "charge.refunded":
+        ORD.mark_refunded(str(obj.get("payment_intent") or ""))
     plan = STRIPE.plan_from_event(event)
     if plan is None:
         return {"received": True, "handled": False}     # event we don't act on
@@ -935,6 +959,99 @@ async def stripe_webhook(request: Request):
         _spawn(TEL.log_tier(action="stripe_revoke", tier="", verified=True,
                             ref=plan["ref"][:18]))
     return {"received": True, "handled": True, "action": plan["action"]}
+
+
+# --------------------------------------------------------------------------- #
+# Edition O — one-time PDF products (product_catalog / orders)
+# --------------------------------------------------------------------------- #
+@app.get("/api/products")
+async def list_products():
+    """The offer surface: three PDF products, and whether the whole observatory
+    is unlocked (the frontend drops every paywall when it is)."""
+    return {
+        "open_access": ENT.open_access(),
+        "card_available": STRIPE.stripe_available() and STRIPE.webhook_configured(),
+        "currency": "usd",
+        "products": CATALOG.public_catalog(),
+    }
+
+
+class OrderRequest(BaseModel):
+    sku: str
+    spread: Optional[str] = None
+    name: str = Field("", max_length=80)
+    question: str = Field("", max_length=500)
+    birth: ChartRequest
+    # The buyer read that the reading is reflective, not advice, and that their
+    # birth data is kept to write it. The form will not submit without it.
+    consent: bool = False
+
+
+@app.post("/api/orders")
+async def create_order(req: OrderRequest, request: Request):
+    """Record an unpaid order and send the buyer to Stripe Checkout. Nothing is
+    written or charged here; the webhook marks it paid, and the operator's
+    ops/fulfil.py writes it."""
+    RL.check(request, "free", None)      # each call is a Stripe API call
+    if not (STRIPE.stripe_available() and STRIPE.webhook_configured()):
+        raise HTTPException(status_code=503, detail="card payments not configured")
+    product = CATALOG.get(req.sku)
+    if product is None:
+        raise HTTPException(status_code=400, detail="unknown product")
+    if not req.consent:
+        raise HTTPException(status_code=400, detail="consent is required")
+    try:
+        spread = CATALOG.spread_for(req.sku, req.spread)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    ORD.purge_abandoned()
+    order_id = ORD.create_pending(
+        sku=product.sku, spread=spread, price_cents=product.price_cents,
+        name=req.name.strip(), question=req.question.strip(),
+        birth=req.birth.model_dump())
+    base = _public_base()
+    try:
+        s = await STRIPE.create_order_checkout_session(
+            order_id=order_id, sku=product.sku, name=product.name,
+            price_cents=product.price_cents, ships=product.ships,
+            success_url=f"{base}/#order={order_id}",
+            cancel_url=f"{base}/#products")
+    except Exception as exc:
+        raise _client_error("checkout session failed", exc, status=502)
+    ORD.set_session(order_id, s["id"])
+    return {"url": s["url"], "order_id": order_id}
+
+
+class OrderStatusRequest(BaseModel):
+    order_id: str = Field(..., max_length=64)
+
+
+@app.post("/api/orders/status")
+async def order_status(req: OrderStatusRequest, request: Request):
+    """The return page's poll. Status and product only — see orders.public_status."""
+    RL.check(request, "free", None)
+    st = ORD.public_status(req.order_id)
+    if st is None:
+        raise HTTPException(status_code=404, detail="no such order")
+    return st
+
+
+class DownloadRequest(BaseModel):
+    token: str = Field(..., max_length=200)
+
+
+@app.post("/api/orders/download")
+async def order_download(req: DownloadRequest, request: Request):
+    """The buyer's PDF, for the token in their emailed link (sent as a URL
+    fragment and POSTed here, so it never lands in a log)."""
+    RL.check(request, "free", None)      # no free guessing
+    path = ORD.pdf_for_token(req.token)
+    if path is None:
+        raise HTTPException(status_code=404, detail="this link has expired or is not valid")
+    from fastapi.responses import FileResponse
+    return FileResponse(path, media_type="application/pdf",
+                        filename="Astra Arcana reading.pdf",
+                        headers={"Cache-Control": "no-store"})
 
 
 class BillingPortalRequest(BaseModel):
@@ -990,6 +1107,8 @@ async def personal_report_checkout(req: ReportCheckoutRequest, request: Request)
     path. Oracle tier is required (the product only
     exists post-Oracle); returns a hosted Stripe URL. Only the seed's HASH rides
     in Stripe metadata — the raw seed (which ends with the question) does not."""
+    if ENT.open_access():
+        raise HTTPException(status_code=410, detail=_EDITION_O_GONE)
     if not STRIPE.stripe_available():
         raise HTTPException(status_code=503, detail="card payments not configured")
     RL.check(request, "oracle", req.entitlement)   # shares the paid-path budget
@@ -1767,7 +1886,7 @@ async def personal_report(req: PersonalReportRequest, request: Request):
             detail="oracle entitlement required — the Personal Report is an "
                    "optional deluxe edition compiled from your Oracle session",
         )
-    if not ENT.is_operator(req.entitlement) and \
+    if not ENT.purchase_exempt(req.entitlement) and \
             ENT.verify_report_token(req.report_token, req.oracle.seed) is None:
         raise HTTPException(
             status_code=402,
@@ -1823,7 +1942,7 @@ async def personal_report_stream(req: PersonalReportRequest, request: Request):
             detail="oracle entitlement required — the Personal Report is an "
                    "optional deluxe edition compiled from your Oracle session",
         )
-    if not ENT.is_operator(req.entitlement) and \
+    if not ENT.purchase_exempt(req.entitlement) and \
             ENT.verify_report_token(req.report_token, req.oracle.seed) is None:
         raise HTTPException(
             status_code=402,
