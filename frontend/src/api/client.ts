@@ -1670,3 +1670,65 @@ export async function replaySyncForget(entitlement: string): Promise<number> {
   if (!res.ok) throw new Error(`forget failed (${res.status})`);
   return ((await res.json()) as { forgotten: number }).forgotten;
 }
+
+// ─── Edition O — one-time PDF products ──────────────────────────────────────
+
+export interface Product {
+  sku: "celtic_cross" | "natal_tarot" | "grimoire";
+  name: string;
+  blurb: string;
+  includes: string[];
+  price_cents: number;
+  ships: boolean;
+  /** The spread a fixed product is drawn with; null when the buyer chooses. */
+  spread: string | null;
+  /** Spreads the buyer may choose from (empty for a fixed product). */
+  spreads: string[];
+}
+
+export interface ProductsInfo {
+  /** Everything in the observatory is free; the paywalls are gone. */
+  open_access: boolean;
+  card_available: boolean;
+  currency: string;
+  products: Product[];
+}
+
+export function getProducts(): Promise<ProductsInfo> {
+  return fetch(`${BASE}/products`).then(async (r) => {
+    if (!r.ok) throw new ApiError(r.status, r.statusText);
+    return r.json();
+  });
+}
+
+/** Record the order and get Stripe's hosted page to send the buyer to. The
+ *  birth data stays on our server; Stripe only sees the product and price. */
+export function createOrder(body: {
+  sku: string;
+  spread: string | null;
+  name: string;
+  question: string;
+  birth: BirthInput;
+  consent: boolean;
+}): Promise<{ url: string; order_id: string }> {
+  return post("/orders", body);
+}
+
+export function orderStatus(orderId: string): Promise<{ sku: string; status: string }> {
+  return post("/orders/status", { order_id: orderId });
+}
+
+/** The buyer's PDF for the token in their emailed link. POSTed so the token
+ *  never appears in a URL any server logs. 404 = expired or not valid. */
+export async function downloadOrder(token: string): Promise<Blob> {
+  const res = await fetch(`${BASE}/orders/download`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token }),
+  });
+  if (!res.ok) {
+    const raw = await res.text().catch(() => res.statusText);
+    throw new ApiError(res.status, unwrapDetail(raw));
+  }
+  return res.blob();
+}

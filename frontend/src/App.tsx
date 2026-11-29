@@ -20,6 +20,9 @@ import { ArcanaModal } from "./components/ArcanaModal";
 import { BookshelfModal } from "./components/BookshelfModal";
 import { LibraryVault } from "./components/LibraryVault";
 import { PricingPanel } from "./components/PricingPanel";
+import { ProductsPanel } from "./components/ProductsPanel";
+import { OrderOverlay } from "./components/OrderOverlay";
+import { getProducts } from "./api/client";
 import { GalleryPanel } from "./components/GalleryPanel";
 import { TomeMeter } from "./components/TomeMeter";
 import { RelationshipModal } from "./components/RelationshipModal";
@@ -40,6 +43,11 @@ export const App: React.FC = () => {
   const chartFromCache = useStore((s) => s.chartFromCache);
   const chartFromLocal = useStore((s) => s.chartFromLocal);
   const isSupporter = useStore((s) => s.isSupporter);
+  // Edition O: the whole observatory is free; the only shop is the PDF readings.
+  const [openAccess, setOpenAccess] = useState(false);
+  useEffect(() => {
+    getProducts().then((p) => setOpenAccess(!!p.open_access)).catch(() => {});
+  }, []);
   const validateEntitlement = useStore((s) => s.validateEntitlement);
   const importEntitlement = useStore((s) => s.importEntitlement);
   const flushAskQueue = useStore((s) => s.flushAskQueue);
@@ -115,7 +123,7 @@ export const App: React.FC = () => {
     // (2026-11-05), so old copies of that link land on the pay page too.
     const routeHash = () => {
       const h = window.location.hash;
-      if (h === "#support" || h === "#crypto") {
+      if (h === "#support" || h === "#crypto" || h === "#products") {
         openChapter("VIII");
         // The cards are the first thing in the Library for a non-subscriber
         // (LibraryVault orders them that way), but scroll anyway so a deep
@@ -123,7 +131,7 @@ export const App: React.FC = () => {
         // The tiers render after /api/pricing answers; poll briefly for them.
         let tries = 0;
         const tick = () => {
-          const el = document.querySelector(".pricing-tiers, .reader-subscribe-btn");
+          const el = document.querySelector(".products-panel, .pricing-tiers, .reader-subscribe-btn");
           if (el) el.scrollIntoView({ block: "start" });
           else if (++tries < 20) setTimeout(tick, 150);
         };
@@ -233,7 +241,15 @@ export const App: React.FC = () => {
               Library signpost was one tap too many and nobody found it. A
               supporter's pill keeps opening the Library (their key lives
               there). The web build is unchanged. */}
-          {READER_MODE && !isSupporter ? (
+          {openAccess ? (
+            <button
+              className="support-pill"
+              title="Readings written for you, as PDFs"
+              onClick={() => openChapter("VIII")}
+            >
+              ✦ Readings
+            </button>
+          ) : READER_MODE && !isSupporter ? (
             <a
               className="support-pill"
               href={SUBSCRIBE_URL}
@@ -252,7 +268,7 @@ export const App: React.FC = () => {
               {isSupporter ? "✦ Supporter" : "☤ Support / Unlock"}
             </button>
           )}
-          {isSupporter && (
+          {isSupporter && !openAccess && (
             <button
               className="ghost"
               style={{ fontSize: 10, padding: "2px 8px", width: "auto", opacity: 0.45 }}
@@ -267,6 +283,7 @@ export const App: React.FC = () => {
       </header>
 
       <SupportModal />
+      <OrderOverlay />
       {glossaryOpen && <GlossaryPanel onClose={() => setGlossaryOpen(false)} />}
       {adminOpen && <AdminPanel onClose={() => setAdminOpen(false)} />}
 
@@ -398,7 +415,7 @@ export const App: React.FC = () => {
                     BUY — the pay surface is the first thing in the chapter,
                     above the Tome. A subscriber finds it at the bottom of the
                     vault, next to their key. */}
-                {!isSupporter && <PricingPanel />}
+                {openAccess ? <ProductsPanel /> : !isSupporter && <PricingPanel />}
                 <TomeMeter />
                 <BookshelfModal />
                 <GalleryPanel />
