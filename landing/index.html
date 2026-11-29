@@ -31,7 +31,7 @@
 -->
 
 <meta property="og:title" content="Astra — the Celestial Observatory">
-<meta property="og:description" content="A fortune-telling app that actually does the math. The mathematics is free forever; the unlock is for the writing.">
+<meta property="og:description" content="A fortune-telling app that actually does the math. Everything in it is free; readings written for you are made to order.">
 <meta property="og:image" content="img/01-threshold-first-visit.png">
 <meta property="og:type" content="website">
 
@@ -212,7 +212,7 @@
     </div>
     <div class="card">
       <h3>No accounts</h3>
-      <p>No email, no password, no profile. Your charts, readings, journal and unlock token live in your own browser, and you can export or erase all of it.</p>
+      <p>No email, no password, no profile. Your charts, readings and journal live in your own browser, and you can export or erase all of it.</p>
     </div>
     <div class="card">
       <h3>No tracking, no ads</h3>
@@ -243,65 +243,59 @@
 -->
 <span id="support" aria-hidden="true"></span>
 <section id="pricing">
-  <h2>What unlocking buys</h2>
-  <p class="sub">Room, not a better mind — the same writer, given space to finish a thought.</p>
+  <h2>Everything is free. Readings are made to order.</h2>
+  <p class="sub">Every chart, every spread, every written reflection in the observatory costs nothing. If you want a reading to keep, Astra will write one for your chart alone.</p>
 
   <table>
     <thead>
-      <tr><th>Tier</th><th>Price</th><th>What it opens</th></tr>
+      <tr><th>Reading</th><th>Price</th><th>What you receive</th></tr>
     </thead>
     <tbody>
       <tr class="free-row">
-        <td><strong>Free</strong></td>
-        <td class="price">—</td>
-        <td>Everything the engine computes, forever. Plus two written readings a day
-            from the same model subscribers get — kept short, but not watered down.</td>
+        <td><strong>The observatory</strong></td>
+        <td class="price">free</td>
+        <td>Everything the engine computes, every spread, the Oracle, the Course, the deck studio
+            and Astra's written reflections — no account, no subscription.</td>
       </tr>
       <tr>
-        <td><strong>Supporter</strong></td>
-        <td class="price">$3.25&nbsp;/&nbsp;mo</td>
-        <td>In-depth written readings at full length, premium narrated voice, and the daily transit reading.</td>
+        <td><strong>The Celtic Cross</strong></td>
+        <td class="price">$50&nbsp;once</td>
+        <td>Ten cards drawn from your own natal signature, read position by position and as one story. A designed PDF, sent to your email.</td>
       </tr>
       <tr>
-        <td><strong>Oracle</strong></td>
-        <td class="price">$9.99&nbsp;/&nbsp;mo</td>
-        <td>Everything above, plus the full Oracle Report, the Course, and the deck-art studio.</td>
+        <td><strong>Natal Chart &amp; Tarot</strong></td>
+        <td class="price">$88&nbsp;once</td>
+        <td>A full reading of your birth chart, and a tarot spread of your choosing laid against it, bound as one PDF.</td>
       </tr>
       <tr>
-        <td><strong>Deluxe report</strong></td>
-        <td class="price">$5.50&nbsp;once</td>
-        <td>One Oracle session expanded into a long, research-paper-style personal report, ready to print. Bought per session, not a subscription.</td>
+        <td><strong>The Grimoire &amp; Deck</strong></td>
+        <td class="price">$300&nbsp;once</td>
+        <td>Comprehensive tarot readings, an in-depth biography of your natal chart, and a physical 78-card deck designed by Astra from your chart and printed for you.</td>
       </tr>
     </tbody>
   </table>
 
   <!--
-    The buy surface lives in the app (app.astra-arcana.com), not on this page:
-    the checkout needs the server to mint the session, and this page is static
-    on purpose (script-src 'self', no third-party scripts). `#support` there
-    deep-links straight into the Support panel — App.tsx routes the hash. So
-    this page's job is to point, and to say clearly what a phone user does next.
+    The order form lives in the app (app.astra-arcana.com): it draws from the
+    chart you cast there, and this page is static on purpose (script-src
+    'self', no third-party scripts). `#support` there deep-links straight to
+    the readings — App.tsx routes the hash.
   -->
   <div class="cta" style="margin-top:26px">
-    <a class="btn btn-primary" href="https://app.astra-arcana.com/#support">Unlock on the web →</a>
+    <a class="btn btn-primary" href="https://app.astra-arcana.com/#support">Order a reading →</a>
   </div>
 
   <p style="margin-top:22px; color:var(--ink); font-size:15px">
-    Cancel any time from your own billing portal — no email required. Refunds
-    within fourteen days. Payment is by card, through Stripe.
+    Every reading is reviewed by hand before it is sent, and arrives within seven
+    days as a download link. Payment is by card, through Stripe.
   </p>
   <div class="card" style="margin-top:22px">
     <h3>Using the Android app?</h3>
     <p>
-      The app doesn't sell anything — that is what lets one build be installed
-      directly, listed on a store, or handed around, with a single review story.
-      Unlock here in the browser instead, then bring the key across:
+      The app doesn't sell anything, and doesn't need to: everything in it is
+      free. To order a written reading, cast your chart in the browser and tap
+      <strong>Order a reading</strong> above.
     </p>
-    <ol style="margin:12px 0 0; padding-left:22px; font-size:15px; color:var(--text)">
-      <li>Tap <strong>Unlock on the web</strong> above and subscribe.</li>
-      <li>In the browser, open <strong>Library → ⚿ Bring your key</strong> and copy your key.</li>
-      <li>In the app, open the same panel and paste it. Your tier follows the key, not the device.</li>
-    </ol>
   </div>
 </section>
 
@@ -353,8 +347,8 @@
       </p>
       <p>
         <strong>It sells nothing.</strong> There is no billing code in the app at
-        all: every free feature works, and if you subscribe, you do it
-        <a href="#pricing">on the web</a> and import the key. That is a deliberate
+        all: every feature works, free, and a written reading is ordered
+        <a href="#pricing">on the web</a>. That is a deliberate
         design choice rather than a missing feature — an app that cannot take
         payment is an app that needs no permission from a store to exist.
       </p>
